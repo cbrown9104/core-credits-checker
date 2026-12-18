@@ -2,11 +2,12 @@
 data, the saved master and the run history.
 
 These need a Postgres database to run against. Point TEST_DATABASE_URL at
-an EMPTY scratch database (everything in it is dropped):
+an EMPTY scratch database on this machine (everything in it is dropped):
 
     TEST_DATABASE_URL=postgresql://user@localhost/scratch \\
         python -m unittest discover -s tests -v
 
+A database at any other address is refused, and nothing in it is touched.
 Without TEST_DATABASE_URL these tests are skipped and the rest still run.
 All data is made up.
 """
@@ -24,6 +25,25 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(
 
 TEST_DB = os.environ.get('TEST_DATABASE_URL', '').strip()
 OWNER = 'owner@example.com'
+LOCAL_HOSTS = ('localhost', '127.0.0.1', '::1')
+NOT_LOCAL = ('TEST_DATABASE_URL has to name a database on this machine '
+             '(localhost). These tests drop everything in the database '
+             'they are given, so they do not run against any other address.')
+
+
+def is_local_database(url):
+    """True when every server the address names is this machine (or a
+    socket folder on it). An address that names no server is not local:
+    the machine's own settings would pick the server."""
+    try:
+        from psycopg.conninfo import conninfo_to_dict
+        info = conninfo_to_dict(url)
+    except Exception:
+        return False
+    named = [h for key in ('host', 'hostaddr')
+             for h in str(info.get(key) or '').split(',') if h]
+    return bool(info.get('host')) and all(
+        h in LOCAL_HOSTS or h.startswith('/') for h in named)
 
 
 def row(memo, shp, ticket, part, amount, claim=None, req=None):
@@ -96,10 +116,55 @@ class TestOpenMode(unittest.TestCase):
                              {'C400000001': 'CC00900001'}, prefix)
 
 
+class TestScratchDatabaseGuard(unittest.TestCase):
+    """The account tests drop everything in the database they are given.
+    They only ever run against a database on this machine."""
+
+    def test_only_a_database_on_this_machine_counts_as_local(self):
+        for url, local in (
+                ('postgresql://user@localhost/scratch', True),
+                ('postgresql://u:p@127.0.0.1:5432/scratch', True),
+                ('postgresql://u@[::1]/scratch', True),
+                ('postgresql://u@%2Fvar%2Frun%2Fpostgresql/scratch', True),
+                # a hosted database, by its outside and its inside name
+                ('postgresql://u:p@dpg-abc123-a.db.example.invalid/live',
+                 False),
+                ('postgresql://u:p@dpg-abc123-a/live', False),
+                # "localhost" somewhere in the address is not enough
+                ('postgresql://u@localhost.example.invalid/scratch', False),
+                ('postgresql://u:localhost@db.example.invalid/live', False),
+                ('postgresql://u@db.example.invalid/localhost', False),
+                # one of two servers, or the address behind the name
+                ('postgresql://u@localhost,db.example.invalid/live', False),
+                ('postgresql://u@localhost/live?hostaddr=10.0.0.5', False),
+                # no server named: the machine's own settings would pick
+                ('postgresql:///scratch', False),
+                ('', False),
+                ('not an address', False)):
+            self.assertIs(is_local_database(url), local, url)
+
+    def test_a_database_that_is_not_local_is_refused_before_anything_changes(
+            self):
+        global TEST_DB
+        saved_db, saved_env = TEST_DB, dict(os.environ)
+        TEST_DB = 'postgresql://u:p@db.example.invalid/live'
+        try:
+            with self.assertRaises(RuntimeError) as refused:
+                AccountsCase.setUpClass()
+            self.assertEqual(dict(os.environ), saved_env)
+        finally:
+            TEST_DB = saved_db
+            os.environ.clear()
+            os.environ.update(saved_env)
+        self.assertIn('TEST_DATABASE_URL', str(refused.exception))
+
+
 @unittest.skipUnless(TEST_DB, 'set TEST_DATABASE_URL to run account tests')
 class AccountsCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        if not is_local_database(TEST_DB):
+            raise RuntimeError(NOT_LOCAL)
         cls.env = {k: os.environ.get(k) for k in (
             'DATABASE_URL', 'MAIL_BACKEND', 'OWNER_EMAIL', 'APP_BASE_URL',
             'RENDER_EXTERNAL_URL', 'RECON_JOB_DIR')}
