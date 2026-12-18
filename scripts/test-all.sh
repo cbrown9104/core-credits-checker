@@ -13,6 +13,8 @@ cd "$(dirname "$0")/.." || exit 3
 
 # The app's pinned packages go in .venv (it is in .gitignore), so they do
 # not replace the packages the machine came with.
+# shortcut: a changed pin in requirements.txt is not installed into a .venv
+# that is there. Delete .venv after you change a pin.
 if [ ! -x .venv/bin/python ]; then
   python3 -m venv .venv || { echo "Could not make .venv." >&2; exit 3; }
 fi

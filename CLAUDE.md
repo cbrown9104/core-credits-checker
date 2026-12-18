@@ -95,7 +95,8 @@ script yourself.
 ## Code style
 
 - The `Dockerfile` uses Python 3.11. `requirements.txt` pins each package.
-  Change a pin only when the task needs it.
+  Change a pin only when the task needs it. Then delete `.venv`. The test
+  script makes it again with the new pin.
 - Use single quotes. Keep a line to about 79 characters. Match the file around
   your change.
 - Do not reformat a file. Do not run an auto-formatter.

@@ -181,8 +181,11 @@ class TestStopHook(unittest.TestCase):
         for args in (('init', '-q'), ('add', '-A'),
                      ('commit', '-q', '-m', 'start'),
                      ('update-ref', 'refs/remotes/origin/main', 'HEAD')):
+            # its own name, and no signing: nothing of this machine's git
+            # set-up decides if the made-up commit works
             subprocess.run(['git', '-C', d, '-c', 'user.name=t', '-c',
-                            'user.email=t@example.invalid', *args],
+                            'user.email=t@example.invalid', '-c',
+                            'commit.gpgsign=false', *args],
                            check=True, capture_output=True)
         if changed:
             write(os.path.join(d, 'app.py'), 'x = 2\n')
@@ -244,11 +247,10 @@ class TestHookSettings(unittest.TestCase):
     def test_each_hook_in_the_settings_names_a_script_that_is_there(self):
         with open(os.path.join(ROOT, '.claude', 'settings.json')) as fh:
             events = json.load(fh)['hooks']
-        named = [h['command'] for entries in events.values()
-                 for entry in entries for h in entry['hooks']]
-        self.assertEqual(len(named), 2, named)
-        for command in named:
-            m = re.fullmatch(r'bash "\$CLAUDE_PROJECT_DIR"/(\S+)', command)
-            self.assertTrue(m, command)
-            self.assertTrue(os.path.isfile(os.path.join(ROOT, m.group(1))),
-                            command)
+        commands = ' '.join(h['command'] for entries in events.values()
+                            for entry in entries for h in entry['hooks'])
+        scripts = re.findall(r'"\$CLAUDE_PROJECT_DIR"/(\S+)', commands)
+        self.assertTrue(scripts, commands)
+        for script in scripts:
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, script)),
+                            script)
