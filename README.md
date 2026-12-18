@@ -173,7 +173,7 @@ starts PostgreSQL and makes the scratch database for the account tests.
 By hand: `python -m unittest discover -s tests -v` and `python -m unittest test_part_number`.
 The account tests need a scratch Postgres database and are skipped without one:
 `TEST_DATABASE_URL=postgresql://user@localhost/scratch python -m unittest discover -s tests -v`
-(everything in that database is dropped, so a database that is not on this
-machine is refused).
+(everything in that database is dropped).
+The tests refuse a database that is not on this machine.
 
 Deployed on Render (Docker) from `main` — see `Dockerfile`.
