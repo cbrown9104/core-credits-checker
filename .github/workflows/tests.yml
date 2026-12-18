@@ -1,0 +1,52 @@
+# Runs every test on each pull request and on each change to main.
+#
+# The account tests need PostgreSQL. The "postgres" service below is their
+# scratch database. It is the same version as the live one, and it lives only
+# for this run.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'    # the Python of the Dockerfile
+          cache: pip
+      # The tests need pdftotext. No test needs tesseract.
+      - name: Install poppler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends poppler-utils
+      - name: Run every test
+        shell: bash
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+        run: |
+          bash scripts/test-all.sh 2>&1 | tee "$RUNNER_TEMP/test-output.txt"
+          if grep -q 'skipped=' "$RUNNER_TEMP/test-output.txt"; then
+            echo "A test was skipped. Here every test has to run." >&2
+            exit 1
+          fi
