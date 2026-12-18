@@ -168,9 +168,12 @@ gunicorn app:app --timeout 300 --workers 1 --threads 4
 With accounts: also set `DATABASE_URL`, `OWNER_EMAIL` and `MAIL_BACKEND=log`
 (prints sign-in links to the console instead of emailing them; local use only).
 
-Tests: `python -m unittest discover -s tests -v` and `python -m unittest test_part_number`.
+Tests: `scripts/test-all.sh` runs every test. In a Claude cloud session it also
+starts PostgreSQL and makes the scratch database for the account tests.
+By hand: `python -m unittest discover -s tests -v` and `python -m unittest test_part_number`.
 The account tests need a scratch Postgres database and are skipped without one:
 `TEST_DATABASE_URL=postgresql://user@localhost/scratch python -m unittest discover -s tests -v`
 (everything in that database is dropped).
+The tests refuse a database that is not on this machine.
 
 Deployed on Render (Docker) from `main` — see `Dockerfile`.
